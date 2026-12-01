@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
@@ -23,7 +23,9 @@ async def administrator(user: AuthenticatedUser, session: Session) -> User:
 
 
 Administrator = Annotated[User, Depends(administrator)]
-errors = {403: {"description": "Administrator access required"}, 404: {"description": "User not found"}}
+errors: dict[int | str, dict[str, Any]] = {
+    403: {"description": "Administrator access required"}, 404: {"description": "User not found"}
+}
 
 
 async def target_user(user_id: int, session: Session) -> User:
@@ -43,7 +45,7 @@ async def change_role(
     if group is None:
         raise HTTPException(status_code=500, detail="Requested role is not configured")
     target.group_id = group.id
-    result = AccountResponse(id=target.id, email=target.email, is_active=target.is_active, role=group.name)
+    result = AccountResponse(id=target.id, email=target.email, is_active=target.is_active, role=Role(group.name))
     await session.commit()
     return result
 
@@ -57,6 +59,6 @@ async def activate_user(user_id: int, _admin: Administrator, session: Session) -
         raise HTTPException(status_code=500, detail="User role is not configured")
     target.is_active = True
     await session.execute(delete(ActivationToken).where(ActivationToken.user_id == target.id))
-    result = AccountResponse(id=target.id, email=target.email, is_active=True, role=group.name)
+    result = AccountResponse(id=target.id, email=target.email, is_active=True, role=Role(group.name))
     await session.commit()
     return result

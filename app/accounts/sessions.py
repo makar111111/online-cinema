@@ -1,5 +1,5 @@
 import asyncio
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
@@ -7,7 +7,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.accounts.models import PasswordResetToken, RefreshToken, User, UserGroup
+from app.accounts.models import PasswordResetToken, RefreshToken, Role, User, UserGroup
 from app.accounts.schemas import (
     AccountResponse, LoginRequest, PasswordChangeRequest, RefreshRequest, TokenPair,
 )
@@ -24,7 +24,9 @@ from app.database import get_session
 router = APIRouter(prefix="/api/v1/accounts", tags=["accounts"])
 Session = Annotated[AsyncSession, Depends(get_session)]
 bearer = HTTPBearer(auto_error=False)
-invalid_session_response = {401: {"description": "Invalid credentials or an expired or revoked session"}}
+invalid_session_response: dict[int | str, dict[str, Any]] = {
+    401: {"description": "Invalid credentials or an expired or revoked session"}
+}
 
 
 @router.post("/login", responses=invalid_session_response)
@@ -158,4 +160,4 @@ async def get_account(user: AuthenticatedUser, session: Session) -> AccountRespo
     group = await session.get(UserGroup, user.group_id)
     if group is None:
         raise RuntimeError("The account's group is missing")
-    return AccountResponse(id=user.id, email=user.email, is_active=user.is_active, role=group.name)
+    return AccountResponse(id=user.id, email=user.email, is_active=user.is_active, role=Role(group.name))

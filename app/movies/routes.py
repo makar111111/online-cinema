@@ -45,7 +45,9 @@ async def list_movies(
     session: Session,
     page: Annotated[int, Query(ge=1, description="Page number")] = 1,
     per_page: Annotated[int, Query(ge=1, le=100, description="Movies per page")] = 10,
-    search: Annotated[str | None, Query(min_length=1, max_length=100, description="Title, description, actor or director")] = None,
+    search: Annotated[
+        str | None, Query(min_length=1, max_length=100, description="Title, description, actor or director")
+    ] = None,
     year: Annotated[int | None, Query(ge=1888, le=2100, description="Release year")] = None,
     min_imdb: Annotated[float | None, Query(ge=0, le=10, description="Minimum IMDb score")] = None,
     genre_id: Annotated[int | None, Query(gt=0, description="Genre ID")] = None,
