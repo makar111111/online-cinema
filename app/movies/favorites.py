@@ -1,20 +1,30 @@
-from fastapi import APIRouter, HTTPException, Response, status
+from typing import Annotated
+
+from fastapi import APIRouter, HTTPException, Query, Response, status
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 
 from app.accounts.sessions import AuthenticatedUser
 from app.movies.models import Favorite, Movie
-from app.movies.routes import Session
+from app.movies.routes import Session, SortOrder, movie_filters, movie_ordering
 from app.movies.schemas import MovieResponse
 
 router = APIRouter(prefix="/api/v1/favorites", tags=["favorites"])
 
 
 @router.get("", response_model=list[MovieResponse])
-async def list_favorites(user: AuthenticatedUser, session: Session) -> list[MovieResponse]:
-    """List the current user's favorite films."""
+async def list_favorites(
+    user: AuthenticatedUser, session: Session,
+    search: Annotated[str | None, Query(min_length=1, max_length=100)] = None,
+    year: Annotated[int | None, Query(ge=1888, le=2100)] = None,
+    min_imdb: Annotated[float | None, Query(ge=0, le=10)] = None,
+    sort: Annotated[SortOrder, Query(description="Sort field; prefix with - for descending")] = "id",
+) -> list[MovieResponse]:
+    """Search, filter and sort the current user's favorite films."""
+    filters = movie_filters(search, year, min_imdb)
     movies = await session.scalars(
-        select(Movie).join(Favorite).where(Favorite.user_id == user.id).order_by(Movie.id)
+        select(Movie).join(Favorite).where(Favorite.user_id == user.id, *filters)
+        .order_by(movie_ordering(sort), Movie.id.asc())
     )
     return [MovieResponse.model_validate(movie) for movie in movies]
 
