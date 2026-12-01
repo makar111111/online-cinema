@@ -6,7 +6,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.accounts.models import Role, User, UserGroup
 from app.accounts.sessions import AuthenticatedUser
-from app.movies.models import Movie
+from app.movies.models import Certification, Director, Genre, Movie, Star
 from app.movies.routes import Session
 from app.movies.schemas import MovieInput, MovieResponse
 
@@ -29,6 +29,7 @@ async def save_movie(session: Session, movie: Movie) -> MovieResponse:
     name, year, duration, movie_id = movie.name, movie.year, movie.time, movie.id
     try:
         await session.flush()
+        await session.refresh(movie, attribute_names=["certification", "genres", "stars", "directors"])
         result = MovieResponse.model_validate(movie)
         await session.commit()
         return result
@@ -44,10 +45,26 @@ async def save_movie(session: Session, movie: Movie) -> MovieResponse:
         raise HTTPException(status_code=409, detail="Film already exists") from exc
 
 
+async def set_movie_metadata(session: Session, movie: Movie, payload: MovieInput) -> None:
+    if await session.get(Certification, payload.certification_id) is None:
+        raise HTTPException(status_code=422, detail="Unknown certification")
+    for attribute, model, identifiers in (
+        ("genres", Genre, payload.genre_ids),
+        ("stars", Star, payload.star_ids),
+        ("directors", Director, payload.director_ids),
+    ):
+        unique_ids = set(identifiers)
+        items = list(await session.scalars(select(model).where(model.id.in_(unique_ids))))
+        if len(items) != len(unique_ids):
+            raise HTTPException(status_code=422, detail=f"Unknown {attribute}")
+        setattr(movie, attribute, items)
+
+
 @router.post("", status_code=status.HTTP_201_CREATED, responses=errors)
 async def create_movie(payload: MovieInput, _user: Moderator, session: Session) -> MovieResponse:
     """Create a film as a moderator or administrator."""
-    movie = Movie(**payload.model_dump())
+    movie = Movie(**payload.model_dump(exclude={"genre_ids", "star_ids", "director_ids"}))
+    await set_movie_metadata(session, movie, payload)
     session.add(movie)
     return await save_movie(session, movie)
 
@@ -60,8 +77,9 @@ async def update_movie(
     movie = await session.get(Movie, movie_id)
     if movie is None:
         raise HTTPException(status_code=404, detail="Film not found")
-    for name, value in payload.model_dump().items():
+    for name, value in payload.model_dump(exclude={"genre_ids", "star_ids", "director_ids"}).items():
         setattr(movie, name, value)
+    await set_movie_metadata(session, movie, payload)
     return await save_movie(session, movie)
 
 

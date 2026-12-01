@@ -14,6 +14,7 @@ from app.movies.routes import router as movies_router
 from app.movies.favorites import router as favorites_router
 from app.movies.ratings import router as ratings_router
 from app.movies.management import router as management_router
+from app.movies.catalog import router as catalog_router
 
 
 @asynccontextmanager
@@ -34,6 +35,7 @@ app.include_router(movies_router)
 app.include_router(favorites_router)
 app.include_router(ratings_router)
 app.include_router(management_router)
+app.include_router(catalog_router)
 
 
 @app.exception_handler(RequestValidationError)

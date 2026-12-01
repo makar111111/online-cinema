@@ -18,10 +18,11 @@ async def list_favorites(
     search: Annotated[str | None, Query(min_length=1, max_length=100)] = None,
     year: Annotated[int | None, Query(ge=1888, le=2100)] = None,
     min_imdb: Annotated[float | None, Query(ge=0, le=10)] = None,
+    genre_id: Annotated[int | None, Query(gt=0)] = None,
     sort: Annotated[SortOrder, Query(description="Sort field; prefix with - for descending")] = "id",
 ) -> list[MovieResponse]:
     """Search, filter and sort the current user's favorite films."""
-    filters = movie_filters(search, year, min_imdb)
+    filters = movie_filters(search, year, min_imdb, genre_id)
     movies = await session.scalars(
         select(Movie).join(Favorite).where(Favorite.user_id == user.id, *filters)
         .order_by(movie_ordering(sort), Movie.id.asc())
