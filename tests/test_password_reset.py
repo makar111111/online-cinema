@@ -103,3 +103,65 @@ def test_password_reset_revokes_old_password_and_sessions(monkeypatch) -> None:
             await engine.dispose()
 
     asyncio.run(scenario())
+
+
+def test_change_password_checks_old_password_and_revokes_sessions(monkeypatch) -> None:
+    async def scenario() -> None:
+        engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+        sessions = async_sessionmaker(engine, expire_on_commit=False)
+
+        async def test_session():
+            async with sessions() as session:
+                yield session
+
+        monkeypatch.setitem(app.dependency_overrides, get_session, test_session)
+        email_address = "viewer@example.com"
+        original_password = "CinemaPass2026"
+        replacement_password = "CinemaFresh2027"
+        try:
+            async with engine.begin() as connection:
+                await connection.run_sync(Base.metadata.create_all)
+            async with sessions.begin() as session:
+                group = UserGroup(name=Role.USER.value)
+                session.add(group)
+                await session.flush()
+                session.add(User(
+                    email=email_address,
+                    hashed_password=PasswordHash.recommended().hash(original_password),
+                    is_active=True,
+                    group_id=group.id,
+                ))
+            transport = httpx.ASGITransport(app=app)
+            async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+                login = await client.post(
+                    "/api/v1/accounts/login",
+                    json={"email": email_address, "password": original_password},
+                )
+                headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+                endpoint = "/api/v1/accounts/password/change"
+                payload = {"old_password": original_password, "new_password": replacement_password}
+                assert (await client.post(endpoint, json=payload)).status_code == 401
+                wrong = await client.post(
+                    endpoint, headers=headers, json={**payload, "old_password": "WrongPassword2026"}
+                )
+                assert wrong.status_code == 400
+                weak = await client.post(endpoint, headers=headers, json={**payload, "new_password": "weak"})
+                assert weak.status_code == 422
+                assert (await client.get("/api/v1/accounts/me", headers=headers)).status_code == 200
+                changed = await client.post(endpoint, headers=headers, json=payload)
+                assert changed.status_code == 204
+                assert (await client.get("/api/v1/accounts/me", headers=headers)).status_code == 401
+                old_login = await client.post(
+                    "/api/v1/accounts/login",
+                    json={"email": email_address, "password": original_password},
+                )
+                assert old_login.status_code == 401
+                new_login = await client.post(
+                    "/api/v1/accounts/login",
+                    json={"email": email_address, "password": replacement_password},
+                )
+                assert new_login.status_code == 200
+        finally:
+            await engine.dispose()
+
+    asyncio.run(scenario())
