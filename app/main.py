@@ -5,6 +5,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.accounts.routes import router as accounts_router
+from app.accounts.sessions import router as sessions_router
 from app.database import database_is_ready, engine
 
 
@@ -18,6 +19,7 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title="Online Cinema", version="0.1.0", lifespan=lifespan)
 app.include_router(accounts_router)
+app.include_router(sessions_router)
 
 
 @app.exception_handler(RequestValidationError)

@@ -1,5 +1,4 @@
 import asyncio
-import hashlib
 import secrets
 import smtplib
 from datetime import datetime, timedelta, timezone
@@ -8,7 +7,6 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.responses import HTMLResponse
-from pwdlib import PasswordHash
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,16 +19,12 @@ from app.accounts.schemas import (
     RegistrationRequest,
     ResendActivationRequest,
 )
+from app.accounts.security import password_hash, token_digest
 from app.database import get_session
 
 router = APIRouter(prefix="/api/v1/accounts", tags=["accounts"])
 Session = Annotated[AsyncSession, Depends(get_session)]
-password_hash = PasswordHash.recommended()
 activation_lifetime = timedelta(hours=24)
-
-
-def token_digest(token: str) -> str:
-    return hashlib.sha256(token.encode()).hexdigest()
 
 
 async def issue_activation(session: AsyncSession, user: User) -> None:
