@@ -10,6 +10,7 @@ from app.accounts.sessions import router as sessions_router
 from app.database import database_is_ready, engine
 from app.movies.routes import router as movies_router
 from app.movies.favorites import router as favorites_router
+from app.movies.ratings import router as ratings_router
 
 
 @asynccontextmanager
@@ -26,6 +27,7 @@ app.include_router(sessions_router)
 app.include_router(password_reset_router)
 app.include_router(movies_router)
 app.include_router(favorites_router)
+app.include_router(ratings_router)
 
 
 @app.exception_handler(RequestValidationError)
