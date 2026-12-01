@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import select
@@ -21,8 +21,10 @@ async def moderator(user: AuthenticatedUser, session: Session) -> User:
 
 
 Moderator = Annotated[User, Depends(moderator)]
-errors = {403: {"description": "Moderator or administrator access required"},
-          409: {"description": "A film with this name, year and duration already exists"}}
+errors: dict[int | str, dict[str, Any]] = {
+    403: {"description": "Moderator or administrator access required"},
+    409: {"description": "A film with this name, year and duration already exists"},
+}
 
 
 async def save_movie(session: Session, movie: Movie) -> MovieResponse:

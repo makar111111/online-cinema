@@ -1,7 +1,9 @@
 from decimal import Decimal
 from uuid import UUID, uuid4
 
-from sqlalchemy import CheckConstraint, Column, ForeignKey, Integer, Numeric, String, Table, Text, UniqueConstraint, Uuid
+from sqlalchemy import (
+    CheckConstraint, Column, ForeignKey, Integer, Numeric, String, Table, Text, UniqueConstraint, Uuid,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base

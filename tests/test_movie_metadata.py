@@ -4,7 +4,6 @@ from decimal import Decimal
 import httpx
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from app.accounts.models import Role, User, UserGroup
 from app.database import Base, get_session
 from app.main import app
 from app.movies.models import Certification, Director, Genre, Movie, Star
