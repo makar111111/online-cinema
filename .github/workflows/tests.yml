@@ -19,7 +19,7 @@ jobs:
       - name: Check lock file
         run: poetry check --lock
       - name: Run tests and measure coverage
-        run: poetry run pytest --cov --cov-report=term-missing --cov-report=xml
+        run: poetry run python -m pytest --cov --cov-report=term-missing --cov-report=xml
       - name: Save coverage report
         uses: actions/upload-artifact@v4
         with:
