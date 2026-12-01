@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Activate your Online Cinema account</title>
+<main>
+  <h1>Activate your Online Cinema account</h1>
+  <button id="activate" type="button">Activate account</button>
+  <p id="result" role="status"></p>
+</main>
+<script type="module">
+  const button = document.getElementById("activate");
+  const result = document.getElementById("result");
+  const token = new URLSearchParams(location.hash.slice(1)).get("token");
+
+  if (!token) {
+    button.disabled = true;
+    result.textContent = "Open the activation link from your email.";
+  }
+
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    try {
+      const response = await fetch(location.pathname, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token }),
+      });
+      if (response.ok) {
+        history.replaceState(null, "", location.pathname);
+        result.textContent = "Account activated.";
+      } else if (response.status === 400) {
+        result.textContent = "This activation link is invalid or expired.";
+      } else {
+        throw new Error("Activation failed");
+      }
+    } catch {
+      button.disabled = false;
+      result.textContent = "Activation is temporarily unavailable. Try again.";
+    }
+  });
+</script>
+</html>
