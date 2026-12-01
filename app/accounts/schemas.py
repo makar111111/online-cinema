@@ -2,6 +2,8 @@ from typing import Annotated
 
 from pydantic import BaseModel, EmailStr, Field, SecretStr, field_validator
 
+from app.accounts.models import Role
+
 
 class RegistrationRequest(BaseModel):
     email: EmailStr
@@ -31,3 +33,22 @@ class ActivationRequest(BaseModel):
 
 class ResendActivationRequest(BaseModel):
     email: EmailStr
+
+
+class LoginRequest(BaseModel):
+    email: EmailStr
+    password: Annotated[SecretStr, Field(min_length=1, max_length=128)]
+
+
+class RefreshRequest(BaseModel):
+    refresh_token: Annotated[SecretStr, Field(min_length=1, max_length=2048)]
+
+
+class TokenPair(BaseModel):
+    access_token: str
+    refresh_token: str
+    token_type: str = "bearer"
+
+
+class AccountResponse(RegisteredUser):
+    role: Role
