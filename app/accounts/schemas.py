@@ -1,8 +1,9 @@
+from datetime import date
 from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, EmailStr, Field, SecretStr
+from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, SecretStr
 
-from app.accounts.models import Role
+from app.accounts.models import Gender, Role
 
 
 def validate_password(password: SecretStr) -> SecretStr:
@@ -68,3 +69,19 @@ class TokenPair(BaseModel):
 
 class AccountResponse(RegisteredUser):
     role: Role
+
+
+class ProfileInput(BaseModel):
+    first_name: Annotated[str | None, Field(max_length=100)] = None
+    last_name: Annotated[str | None, Field(max_length=100)] = None
+    avatar: Annotated[str | None, Field(max_length=500)] = None
+    gender: Gender | None = None
+    date_of_birth: date | None = None
+    info: str | None = None
+
+
+class ProfileResponse(ProfileInput):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    user_id: int
