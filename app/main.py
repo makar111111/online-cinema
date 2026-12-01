@@ -8,6 +8,7 @@ from app.accounts.password_reset import router as password_reset_router
 from app.accounts.routes import router as accounts_router
 from app.accounts.sessions import router as sessions_router
 from app.database import database_is_ready, engine
+from app.movies.routes import router as movies_router
 
 
 @asynccontextmanager
@@ -22,6 +23,7 @@ app = FastAPI(title="Online Cinema", version="0.1.0", lifespan=lifespan)
 app.include_router(accounts_router)
 app.include_router(sessions_router)
 app.include_router(password_reset_router)
+app.include_router(movies_router)
 
 
 @app.exception_handler(RequestValidationError)
