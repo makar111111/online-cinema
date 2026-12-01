@@ -5,6 +5,12 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 
+class NamedItem(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    name: str
+
+
 class MovieResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -19,6 +25,10 @@ class MovieResponse(BaseModel):
     votes: int
     meta_score: float | None
     gross: Decimal | None
+    certification: NamedItem | None
+    genres: list[NamedItem]
+    stars: list[NamedItem]
+    directors: list[NamedItem]
 
 
 class MoviePage(BaseModel):
@@ -38,3 +48,7 @@ class MovieInput(BaseModel):
     votes: Annotated[int, Field(ge=0)] = 0
     meta_score: Annotated[float | None, Field(ge=0, le=100)] = None
     gross: Annotated[Decimal | None, Field(ge=0, max_digits=14, decimal_places=2)] = None
+    certification_id: Annotated[int, Field(gt=0)] = 1
+    genre_ids: list[int] = Field(default_factory=list)
+    star_ids: list[int] = Field(default_factory=list)
+    director_ids: list[int] = Field(default_factory=list)

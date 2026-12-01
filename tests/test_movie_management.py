@@ -8,6 +8,7 @@ from app.accounts.models import Role, User, UserGroup
 from app.accounts.sessions import current_user
 from app.database import Base, get_session
 from app.main import app
+from app.movies.models import Certification, Director, Genre, Star
 
 
 def test_only_moderators_and_admins_manage_movies(monkeypatch) -> None:
@@ -31,6 +32,8 @@ def test_only_moderators_and_admins_manage_movies(monkeypatch) -> None:
             async with sessions.begin() as session:
                 groups = [UserGroup(name=role.value) for role in Role]
                 session.add_all(groups)
+                session.add_all([Certification(id=1, name="Unspecified"), Genre(id=1, name="Drama"),
+                                 Star(id=1, name="An Actor"), Director(id=1, name="A Director")])
                 await session.flush()
                 session.add_all([
                     User(email=f"{group.name}@example.com", hashed_password="hash",
@@ -40,6 +43,7 @@ def test_only_moderators_and_admins_manage_movies(monkeypatch) -> None:
             payload = {
                 "name": "A Film", "year": 2020, "time": 100,
                 "description": "First edition", "price": "5.00", "imdb": 8.0, "votes": 42,
+                "genre_ids": [1], "star_ids": [1], "director_ids": [1],
             }
             transport = httpx.ASGITransport(app=app)
             async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
@@ -48,6 +52,9 @@ def test_only_moderators_and_admins_manage_movies(monkeypatch) -> None:
                 created = await client.post("/api/v1/movies", json=payload)
                 assert created.status_code == 201, created.text
                 movie_id = created.json()["id"]
+                assert created.json()["stars"][0]["name"] == "An Actor"
+                assert created.json()["genres"][0]["name"] == "Drama"
+                assert (await client.post("/api/v1/movies", json={**payload, "genre_ids": [999]})).status_code == 422
                 assert (await client.post("/api/v1/movies", json=payload)).status_code == 409
                 invalid = await client.post("/api/v1/movies", json={**payload, "price": "-1"})
                 assert invalid.status_code == 422

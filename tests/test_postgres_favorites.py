@@ -12,7 +12,7 @@ from app.accounts.models import Role, User, UserGroup
 from app.accounts.security import password_hash
 from app.database import Base, get_session
 from app.main import app
-from app.movies.models import Movie
+from app.movies.models import Certification, Director, Genre, Movie, Star
 
 
 @pytest.mark.skipif(
@@ -40,6 +40,11 @@ def test_concurrent_favorites_and_password_change_with_postgresql(monkeypatch) -
             async with sessions.begin() as session:
                 group = UserGroup(name=Role.USER.value)
                 session.add(group)
+                session.add(Certification(id=1, name="Unspecified"))
+                genre = Genre(name="Drama")
+                star = Star(name="Jane Actor")
+                director = Director(name="Sam Director")
+                session.add_all([genre, star, director])
                 await session.flush()
                 session.add_all([
                     User(
@@ -49,6 +54,7 @@ def test_concurrent_favorites_and_password_change_with_postgresql(monkeypatch) -
                     Movie(
                         name="Film", year=2020, time=100, description="Test film",
                         price=Decimal("4.50"), imdb=7.5, votes=20,
+                        genres=[genre], stars=[star], directors=[director],
                     ),
                 ])
 
@@ -69,6 +75,11 @@ def test_concurrent_favorites_and_password_change_with_postgresql(monkeypatch) -
                 assert duplicate.status_code == 409
                 favorites = await client.get("/api/v1/favorites", headers=headers)
                 assert [movie["name"] for movie in favorites.json()] == ["Film"]
+                filtered = await client.get("/api/v1/favorites", headers=headers,
+                                            params={"search": "jane actor", "genre_id": genre.id})
+                assert [movie["name"] for movie in filtered.json()] == ["Film"]
+                result = await client.get("/api/v1/movies", params={"search": "sam director"})
+                assert result.json()["total"] == 1
                 assert (await client.delete("/api/v1/favorites/1", headers=headers)).status_code == 204
 
                 payload = {"old_password": "CinemaPass2026", "new_password": "CinemaFresh2027"}
