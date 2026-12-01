@@ -1,7 +1,8 @@
 from decimal import Decimal
+from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 
 class MovieResponse(BaseModel):
@@ -25,3 +26,15 @@ class MoviePage(BaseModel):
     page: int
     per_page: int
     total: int
+
+
+class MovieInput(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
+    year: Annotated[int, Field(ge=1888, le=2100)]
+    time: Annotated[int, Field(gt=0)]
+    description: Annotated[str, Field(min_length=1)]
+    price: Annotated[Decimal, Field(ge=0, max_digits=10, decimal_places=2)]
+    imdb: Annotated[float, Field(ge=0, le=10)]
+    votes: Annotated[int, Field(ge=0)] = 0
+    meta_score: Annotated[float | None, Field(ge=0, le=100)] = None
+    gross: Annotated[Decimal | None, Field(ge=0, max_digits=14, decimal_places=2)] = None
