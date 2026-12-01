@@ -1,7 +1,7 @@
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_session
@@ -10,6 +10,7 @@ from app.movies.schemas import MoviePage, MovieResponse
 
 router = APIRouter(prefix="/api/v1/movies", tags=["movies"])
 Session = Annotated[AsyncSession, Depends(get_session)]
+SortOrder = Literal["id", "-id", "name", "-name", "year", "-year", "price", "-price", "imdb", "-imdb"]
 
 
 @router.get("", response_model=MoviePage)
@@ -17,11 +18,30 @@ async def list_movies(
     session: Session,
     page: Annotated[int, Query(ge=1, description="Page number")] = 1,
     per_page: Annotated[int, Query(ge=1, le=100, description="Movies per page")] = 10,
+    search: Annotated[str | None, Query(min_length=1, max_length=100, description="Title or description")] = None,
+    year: Annotated[int | None, Query(ge=1888, le=2100, description="Release year")] = None,
+    min_imdb: Annotated[float | None, Query(ge=0, le=10, description="Minimum IMDb score")] = None,
+    sort: Annotated[SortOrder, Query(description="Sort field, prefix with - for descending")] = "id",
 ) -> MoviePage:
-    """List films in ascending ID order with page metadata."""
-    total = await session.scalar(select(func.count()).select_from(Movie))
+    """Search, filter and sort films with page metadata."""
+    filters = []
+    if search is not None:
+        escaped = search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        pattern = f"%{escaped}%"
+        filters.append(or_(Movie.name.ilike(pattern, escape="\\"), Movie.description.ilike(pattern, escape="\\")))
+    if year is not None:
+        filters.append(Movie.year == year)
+    if min_imdb is not None:
+        filters.append(Movie.imdb >= min_imdb)
+    total = await session.scalar(select(func.count()).select_from(Movie).where(*filters))
+    sort_column = {
+        "id": Movie.id, "name": Movie.name, "year": Movie.year,
+        "price": Movie.price, "imdb": Movie.imdb,
+    }[sort.lstrip("-")]
+    ordering = sort_column.desc() if sort.startswith("-") else sort_column.asc()
     result = await session.scalars(
-        select(Movie).order_by(Movie.id).offset((page - 1) * per_page).limit(per_page)
+        select(Movie).where(*filters).order_by(ordering, Movie.id.asc())
+        .offset((page - 1) * per_page).limit(per_page)
     )
     return MoviePage(
         items=[MovieResponse.model_validate(movie) for movie in result],
