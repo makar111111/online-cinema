@@ -10,6 +10,7 @@ from app.accounts.profiles import router as profiles_router
 from app.accounts.routes import router as accounts_router
 from app.accounts.sessions import router as sessions_router
 from app.database import database_is_ready, engine
+from app.docs import router as docs_router
 from app.movies.routes import router as movies_router
 from app.movies.favorites import router as favorites_router
 from app.movies.ratings import router as ratings_router
@@ -25,7 +26,9 @@ async def lifespan(_app: FastAPI):
         await engine.dispose()
 
 
-app = FastAPI(title="Online Cinema", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="Online Cinema", version="0.1.0", lifespan=lifespan,
+              docs_url=None, redoc_url=None, openapi_url=None)
+app.include_router(docs_router)
 app.include_router(accounts_router)
 app.include_router(sessions_router)
 app.include_router(password_reset_router)
