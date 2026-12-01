@@ -4,6 +4,7 @@ from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from app.accounts.admin import router as admin_router
 from app.accounts.password_reset import router as password_reset_router
 from app.accounts.profiles import router as profiles_router
 from app.accounts.routes import router as accounts_router
@@ -28,6 +29,7 @@ app.include_router(accounts_router)
 app.include_router(sessions_router)
 app.include_router(password_reset_router)
 app.include_router(profiles_router)
+app.include_router(admin_router)
 app.include_router(movies_router)
 app.include_router(favorites_router)
 app.include_router(ratings_router)
