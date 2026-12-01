@@ -1,8 +1,8 @@
-from datetime import datetime
+from datetime import date, datetime
 from enum import Enum
 from uuid import UUID
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, String, Uuid, false, func
+from sqlalchemy import Boolean, Date, DateTime, Enum as SqlEnum, ForeignKey, String, Text, Uuid, false, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -12,6 +12,11 @@ class Role(str, Enum):
     USER = "user"
     MODERATOR = "moderator"
     ADMIN = "admin"
+
+
+class Gender(str, Enum):
+    MAN = "MAN"
+    WOMAN = "WOMAN"
 
 
 class UserGroup(Base):
@@ -33,6 +38,21 @@ class User(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+class UserProfile(Base):
+    __tablename__ = "user_profiles"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True)
+    first_name: Mapped[str | None] = mapped_column(String(100))
+    last_name: Mapped[str | None] = mapped_column(String(100))
+    avatar: Mapped[str | None] = mapped_column(String(500))
+    gender: Mapped[Gender | None] = mapped_column(
+        SqlEnum(Gender, name="gender_enum", native_enum=False, create_constraint=True)
+    )
+    date_of_birth: Mapped[date | None] = mapped_column(Date)
+    info: Mapped[str | None] = mapped_column(Text)
 
 
 class ActivationToken(Base):
