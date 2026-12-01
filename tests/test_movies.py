@@ -33,6 +33,47 @@ def test_empty_catalog(monkeypatch) -> None:
     asyncio.run(scenario())
 
 
+def test_catalog_search_filters_and_sorting(monkeypatch) -> None:
+    async def scenario() -> None:
+        engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+        sessions = async_sessionmaker(engine, expire_on_commit=False)
+
+        async def test_session():
+            async with sessions() as session:
+                yield session
+
+        monkeypatch.setitem(app.dependency_overrides, get_session, test_session)
+        try:
+            async with engine.begin() as connection:
+                await connection.run_sync(Base.metadata.create_all)
+            async with sessions.begin() as session:
+                session.add_all([
+                    Movie(name="Moonlight", year=2020, time=100, description="Night sky",
+                          price=Decimal("4.50"), imdb=7.5, votes=20),
+                    Movie(name="Solaris", year=2021, time=110, description="Moon adventure",
+                          price=Decimal("5.00"), imdb=8.0, votes=30),
+                    Movie(name="Star", year=2021, time=90, description="Daylight",
+                          price=Decimal("6.00"), imdb=9.0, votes=40),
+                ])
+
+            transport = httpx.ASGITransport(app=app)
+            async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+                search = await client.get("/api/v1/movies", params={"search": "mOOn"})
+                assert [item["name"] for item in search.json()["items"]] == ["Moonlight", "Solaris"]
+                filtered = await client.get("/api/v1/movies", params={
+                    "year": 2021, "min_imdb": 7.5, "sort": "-imdb", "per_page": 1, "page": 2
+                })
+                assert filtered.status_code == 200
+                assert filtered.json()["total"] == 2
+                assert [item["name"] for item in filtered.json()["items"]] == ["Solaris"]
+                assert (await client.get("/api/v1/movies", params={"sort": "unknown"})).status_code == 422
+                assert (await client.get("/api/v1/movies", params={"min_imdb": 11})).status_code == 422
+        finally:
+            await engine.dispose()
+
+    asyncio.run(scenario())
+
+
 def test_movie_pagination_and_detail(monkeypatch) -> None:
     async def scenario() -> None:
         engine = create_async_engine("sqlite+aiosqlite:///:memory:")
