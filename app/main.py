@@ -1,7 +1,10 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, status
+from fastapi import FastAPI, HTTPException, Request, status
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 
+from app.accounts.routes import router as accounts_router
 from app.database import database_is_ready, engine
 
 
@@ -14,6 +17,13 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="Online Cinema", version="0.1.0", lifespan=lifespan)
+app.include_router(accounts_router)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(_request: Request, error: RequestValidationError) -> JSONResponse:
+    details = [{key: item[key] for key in ("loc", "msg", "type")} for item in error.errors()]
+    return JSONResponse(status_code=422, content={"detail": details})
 
 
 @app.get("/health", tags=["health"])

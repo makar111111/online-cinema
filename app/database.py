@@ -1,9 +1,10 @@
 import asyncio
 import os
+from collections.abc import AsyncIterator
 
 from sqlalchemy import URL
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
 
 
@@ -28,6 +29,12 @@ engine = create_async_engine(
     pool_pre_ping=True,
     pool_timeout=3,
 )
+session_factory = async_sessionmaker(engine, expire_on_commit=False)
+
+
+async def get_session() -> AsyncIterator[AsyncSession]:
+    async with session_factory() as session:
+        yield session
 
 
 async def database_is_ready() -> bool:
