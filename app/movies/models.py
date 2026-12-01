@@ -1,7 +1,7 @@
 from decimal import Decimal
 from uuid import UUID, uuid4
 
-from sqlalchemy import Integer, Numeric, String, Text, UniqueConstraint, Uuid
+from sqlalchemy import ForeignKey, Integer, Numeric, String, Text, UniqueConstraint, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -22,3 +22,10 @@ class Movie(Base):
     votes: Mapped[int] = mapped_column(Integer, default=0)
     meta_score: Mapped[float | None] = mapped_column()
     gross: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
+
+
+class Favorite(Base):
+    __tablename__ = "favorites"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    movie_id: Mapped[int] = mapped_column(ForeignKey("movies.id", ondelete="CASCADE"), primary_key=True)
