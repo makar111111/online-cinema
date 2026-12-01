@@ -13,6 +13,27 @@ Session = Annotated[AsyncSession, Depends(get_session)]
 SortOrder = Literal["id", "-id", "name", "-name", "year", "-year", "price", "-price", "imdb", "-imdb"]
 
 
+def movie_filters(search: str | None, year: int | None, min_imdb: float | None) -> list:
+    filters = []
+    if search is not None:
+        escaped = search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        pattern = f"%{escaped}%"
+        filters.append(or_(Movie.name.ilike(pattern, escape="\\"), Movie.description.ilike(pattern, escape="\\")))
+    if year is not None:
+        filters.append(Movie.year == year)
+    if min_imdb is not None:
+        filters.append(Movie.imdb >= min_imdb)
+    return filters
+
+
+def movie_ordering(sort: SortOrder):
+    column = {
+        "id": Movie.id, "name": Movie.name, "year": Movie.year,
+        "price": Movie.price, "imdb": Movie.imdb,
+    }[sort.lstrip("-")]
+    return column.desc() if sort.startswith("-") else column.asc()
+
+
 @router.get("", response_model=MoviePage)
 async def list_movies(
     session: Session,
@@ -24,21 +45,9 @@ async def list_movies(
     sort: Annotated[SortOrder, Query(description="Sort field, prefix with - for descending")] = "id",
 ) -> MoviePage:
     """Search, filter and sort films with page metadata."""
-    filters = []
-    if search is not None:
-        escaped = search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-        pattern = f"%{escaped}%"
-        filters.append(or_(Movie.name.ilike(pattern, escape="\\"), Movie.description.ilike(pattern, escape="\\")))
-    if year is not None:
-        filters.append(Movie.year == year)
-    if min_imdb is not None:
-        filters.append(Movie.imdb >= min_imdb)
+    filters = movie_filters(search, year, min_imdb)
     total = await session.scalar(select(func.count()).select_from(Movie).where(*filters))
-    sort_column = {
-        "id": Movie.id, "name": Movie.name, "year": Movie.year,
-        "price": Movie.price, "imdb": Movie.imdb,
-    }[sort.lstrip("-")]
-    ordering = sort_column.desc() if sort.startswith("-") else sort_column.asc()
+    ordering = movie_ordering(sort)
     result = await session.scalars(
         select(Movie).where(*filters).order_by(ordering, Movie.id.asc())
         .offset((page - 1) * per_page).limit(per_page)
