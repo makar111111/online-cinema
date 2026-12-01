@@ -1,10 +1,51 @@
 from decimal import Decimal
 from uuid import UUID, uuid4
 
-from sqlalchemy import CheckConstraint, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint, Uuid
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import CheckConstraint, Column, ForeignKey, Integer, Numeric, String, Table, Text, UniqueConstraint, Uuid
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
+
+
+movie_genres = Table(
+    "movie_genres", Base.metadata,
+    Column("movie_id", ForeignKey("movies.id", ondelete="CASCADE"), primary_key=True),
+    Column("genre_id", ForeignKey("genres.id", ondelete="CASCADE"), primary_key=True),
+)
+movie_stars = Table(
+    "movie_stars", Base.metadata,
+    Column("movie_id", ForeignKey("movies.id", ondelete="CASCADE"), primary_key=True),
+    Column("star_id", ForeignKey("stars.id", ondelete="CASCADE"), primary_key=True),
+)
+movie_directors = Table(
+    "movie_directors", Base.metadata,
+    Column("movie_id", ForeignKey("movies.id", ondelete="CASCADE"), primary_key=True),
+    Column("director_id", ForeignKey("directors.id", ondelete="CASCADE"), primary_key=True),
+)
+
+
+class Genre(Base):
+    __tablename__ = "genres"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(255), unique=True)
+
+
+class Star(Base):
+    __tablename__ = "stars"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(255), unique=True)
+
+
+class Director(Base):
+    __tablename__ = "directors"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(255), unique=True)
+
+
+class Certification(Base):
+    __tablename__ = "certifications"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(50), unique=True)
 
 
 class Movie(Base):
@@ -22,6 +63,11 @@ class Movie(Base):
     votes: Mapped[int] = mapped_column(Integer, default=0)
     meta_score: Mapped[float | None] = mapped_column()
     gross: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
+    certification_id: Mapped[int] = mapped_column(ForeignKey("certifications.id"), default=1, server_default="1")
+    certification: Mapped[Certification] = relationship(lazy="selectin")
+    genres: Mapped[list[Genre]] = relationship(secondary=movie_genres, lazy="selectin")
+    stars: Mapped[list[Star]] = relationship(secondary=movie_stars, lazy="selectin")
+    directors: Mapped[list[Director]] = relationship(secondary=movie_directors, lazy="selectin")
 
 
 class Favorite(Base):
