@@ -88,3 +88,6 @@ PostgreSQL по умолчанию из Compose.
 ```powershell
 uvx --python 3.10 poetry run python -m pytest --cov --cov-report=term-missing
 ```
+
+GitHub Actions запускает тесты при каждом push и pull request. Отчёт о покрытии
+доступен в результатах проверки как артефакт `coverage`.
