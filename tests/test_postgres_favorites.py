@@ -19,7 +19,7 @@ from app.movies.models import Movie
     not os.getenv("TEST_POSTGRES_URL"),
     reason="Set TEST_POSTGRES_URL to run PostgreSQL integration tests",
 )
-def test_concurrent_favorites_with_real_postgresql(monkeypatch) -> None:
+def test_concurrent_favorites_and_password_change_with_postgresql(monkeypatch) -> None:
     async def scenario() -> None:
         url = os.environ["TEST_POSTGRES_URL"]
         schema = f"test_favorites_{uuid4().hex}"
@@ -70,6 +70,25 @@ def test_concurrent_favorites_with_real_postgresql(monkeypatch) -> None:
                 favorites = await client.get("/api/v1/favorites", headers=headers)
                 assert [movie["name"] for movie in favorites.json()] == ["Film"]
                 assert (await client.delete("/api/v1/favorites/1", headers=headers)).status_code == 204
+
+                payload = {"old_password": "CinemaPass2026", "new_password": "CinemaFresh2027"}
+                first_change, second_change = await asyncio.gather(
+                    client.post("/api/v1/accounts/password/change", headers=headers, json=payload),
+                    client.post("/api/v1/accounts/password/change", headers=headers, json=payload),
+                )
+                statuses = [first_change.status_code, second_change.status_code]
+                assert statuses.count(204) == 1
+                assert any(code in (400, 401) for code in statuses)
+                old_login = await client.post(
+                    "/api/v1/accounts/login",
+                    json={"email": "viewer@example.com", "password": "CinemaPass2026"},
+                )
+                assert old_login.status_code == 401
+                new_login = await client.post(
+                    "/api/v1/accounts/login",
+                    json={"email": "viewer@example.com", "password": "CinemaFresh2027"},
+                )
+                assert new_login.status_code == 200
         finally:
             await engine.dispose()
             async with admin_engine.begin() as connection:

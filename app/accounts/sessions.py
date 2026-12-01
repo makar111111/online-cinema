@@ -2,13 +2,15 @@ import asyncio
 from typing import Annotated
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.accounts.models import RefreshToken, User, UserGroup
-from app.accounts.schemas import AccountResponse, LoginRequest, RefreshRequest, TokenPair
+from app.accounts.models import PasswordResetToken, RefreshToken, User, UserGroup
+from app.accounts.schemas import (
+    AccountResponse, LoginRequest, PasswordChangeRequest, RefreshRequest, TokenPair,
+)
 from app.accounts.security import (
     dummy_password_hash,
     issue_token_pair,
@@ -116,6 +118,38 @@ async def current_user(
 
 
 AuthenticatedUser = Annotated[User, Depends(current_user)]
+
+
+@router.post(
+    "/password/change",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={
+        **invalid_session_response,
+        400: {"description": "Current password is incorrect"},
+    },
+)
+async def change_password(
+    payload: PasswordChangeRequest, user: AuthenticatedUser, session: Session
+) -> Response:
+    """Change a known password and revoke the user's existing sessions."""
+    user_id = user.id
+    locked_user = await session.scalar(
+        select(User).where(User.id == user_id).with_for_update().execution_options(populate_existing=True)
+    )
+    if locked_user is None or not locked_user.is_active:
+        raise unauthorized()
+    valid = await asyncio.to_thread(
+        password_hash.verify, payload.old_password.get_secret_value(), locked_user.hashed_password
+    )
+    if not valid:
+        raise HTTPException(status_code=400, detail="Current password is incorrect")
+    locked_user.hashed_password = await asyncio.to_thread(
+        password_hash.hash, payload.new_password.get_secret_value()
+    )
+    await session.execute(delete(RefreshToken).where(RefreshToken.user_id == user_id))
+    await session.execute(delete(PasswordResetToken).where(PasswordResetToken.user_id == user_id))
+    await session.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/me", responses=invalid_session_response)

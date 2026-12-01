@@ -46,6 +46,11 @@ class PasswordResetConfirmation(BaseModel):
     new_password: StrongPassword
 
 
+class PasswordChangeRequest(BaseModel):
+    old_password: Annotated[SecretStr, Field(min_length=1, max_length=128)]
+    new_password: StrongPassword
+
+
 class LoginRequest(BaseModel):
     email: EmailStr
     password: Annotated[SecretStr, Field(min_length=1, max_length=128)]
