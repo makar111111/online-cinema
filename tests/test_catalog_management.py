@@ -48,12 +48,17 @@ def test_catalog_dictionaries_have_moderator_controls(monkeypatch) -> None:
                     item_id = created.json()["id"]
                     assert (await client.post(url, json={"name": name})).status_code == 409
                     assert (await client.get(url)).json()[0]["name"] == name
+                    assert (await client.get(f"{url}/{item_id}")).json()["name"] == name
+                    assert (await client.get(f"{url}/999")).status_code == 404
                     updated = await client.put(f"{url}/{item_id}", json={"name": f"{name} updated"})
                     assert updated.status_code == 200
                     assert updated.json()["name"] == f"{name} updated"
                     if kind != "certifications":
                         assert (await client.delete(f"{url}/{item_id}")).status_code == 204
                         assert (await client.delete(f"{url}/{item_id}")).status_code == 404
+                    else:
+                        assert (await client.delete(f"{url}/{item_id}")).status_code == 409
+                        assert (await client.post(url, json={"name": "A" * 51})).status_code == 422
                 assert (await client.get("/api/v1/catalog/unknown")).status_code == 404
         finally:
             await engine.dispose()

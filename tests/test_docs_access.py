@@ -37,6 +37,7 @@ def test_api_docs_require_an_active_account(monkeypatch) -> None:
                     assert denied.status_code == 401
                     assert denied.headers["www-authenticate"].startswith("Basic")
                     assert (await client.get(path, auth=("active@example.com", "wrong"))).status_code == 401
+                    assert (await client.get(path, auth=("unknown@example.com", "CinemaPass2026"))).status_code == 401
                     assert (await client.get(path, auth=("inactive@example.com", "CinemaPass2026"))).status_code == 401
                     assert (await client.get(path, auth=("active@example.com", "CinemaPass2026"))).status_code == 200
                 schema = await client.get("/openapi.json", auth=("active@example.com", "CinemaPass2026"))
