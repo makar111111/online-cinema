@@ -81,7 +81,8 @@ async def update_movie(
         raise HTTPException(status_code=404, detail="Film not found")
     for name, value in payload.model_dump(exclude={"genre_ids", "star_ids", "director_ids"}).items():
         setattr(movie, name, value)
-    await set_movie_metadata(session, movie, payload)
+    with session.no_autoflush:
+        await set_movie_metadata(session, movie, payload)
     return await save_movie(session, movie)
 
 
