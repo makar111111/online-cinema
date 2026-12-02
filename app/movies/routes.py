@@ -5,12 +5,15 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_session
-from app.movies.models import Director, Genre, Movie, Star
+from app.movies.models import Director, Genre, Movie, MovieReaction, Star
 from app.movies.schemas import MoviePage, MovieResponse
 
 router = APIRouter(prefix="/api/v1/movies", tags=["movies"])
 Session = Annotated[AsyncSession, Depends(get_session)]
-SortOrder = Literal["id", "-id", "name", "-name", "year", "-year", "price", "-price", "imdb", "-imdb"]
+SortOrder = Literal[
+    "id", "-id", "name", "-name", "year", "-year", "price", "-price", "imdb", "-imdb",
+    "popularity", "-popularity",
+]
 
 
 def movie_filters(search: str | None, year: int | None, min_imdb: float | None, genre_id: int | None) -> list:
@@ -33,6 +36,11 @@ def movie_filters(search: str | None, year: int | None, min_imdb: float | None, 
 
 
 def movie_ordering(sort: SortOrder):
+    if sort.lstrip("-") == "popularity":
+        score = select(func.coalesce(func.sum(MovieReaction.reaction), 0)).where(
+            MovieReaction.movie_id == Movie.id
+        ).scalar_subquery()
+        return score.desc() if sort.startswith("-") else score.asc()
     column = {
         "id": Movie.id, "name": Movie.name, "year": Movie.year,
         "price": Movie.price, "imdb": Movie.imdb,

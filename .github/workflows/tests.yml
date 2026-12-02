@@ -38,6 +38,18 @@ jobs:
         run: poetry run flake8 app tests --max-line-length 120
       - name: Check type annotations
         run: poetry run mypy app --ignore-missing-imports
+      - name: Apply migrations to a clean PostgreSQL database
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+          POSTGRES_HOST: 127.0.0.1
+          POSTGRES_PORT: "5432"
+          POSTGRES_DB: cinema_migrations
+          POSTGRES_USER: cinema_test
+          POSTGRES_PASSWORD: cinema_test
+        run: |
+          docker exec "$POSTGRES_CONTAINER" createdb -U "$POSTGRES_USER" "$POSTGRES_DB"
+          poetry run alembic upgrade head
+          poetry run alembic check
       - name: Run tests and measure coverage
         run: poetry run python -m pytest --cov --cov-report=term-missing --cov-report=xml
       - name: Save coverage report

@@ -48,6 +48,7 @@ class UserProfile(Base):
     first_name: Mapped[str | None] = mapped_column(String(100))
     last_name: Mapped[str | None] = mapped_column(String(100))
     avatar: Mapped[str | None] = mapped_column(String(500))
+    avatar_object_key: Mapped[str | None] = mapped_column(String(200))
     gender: Mapped[Gender | None] = mapped_column(
         SqlEnum(Gender, name="gender_enum", native_enum=False, create_constraint=True)
     )

@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
 from app.accounts import models as account_models  # noqa: F401
+from app.commerce import models as commerce_models  # noqa: F401
 from app.database import Base, database_url
 from app.movies import models as movie_models  # noqa: F401
 

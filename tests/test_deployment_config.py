@@ -19,6 +19,8 @@ def test_aws_compose_is_isolated_and_only_https_is_public() -> None:
         "MAIL_DOMAIN": "mail.example.invalid",
         "MAIL_AUTH_USER": "viewer",
         "MAIL_AUTH_HASH": "example-not-a-real-hash",
+        "MINIO_ROOT_USER": "portfolio-test-user",
+        "MINIO_ROOT_PASSWORD": "portfolio-test-password",
     }
     result = subprocess.run(
         ["docker", "compose", "-f", "compose.aws.yaml", "config", "--format", "json"],
@@ -28,10 +30,13 @@ def test_aws_compose_is_isolated_and_only_https_is_public() -> None:
     assert config["name"] == "cinema-portfolio"
     assert not config["services"]["db"].get("ports")
     assert not config["services"]["redis"].get("ports")
+    assert not config["services"]["minio"].get("ports")
     for service in ("api", "mail"):
         assert all(port["host_ip"] == "127.0.0.1" for port in config["services"][service]["ports"])
     assert any(str(port["published"]) == "443" for port in config["services"]["proxy"]["ports"])
     assert config["volumes"]["postgres_data"]["name"] == "cinema-portfolio_postgres_data"
+    assert config["volumes"]["avatar_data"]["name"] == "cinema-portfolio_avatar_data"
+    assert config["networks"]["avatar_storage"]["internal"] is True
     assert all(service["logging"]["driver"] == "local" for service in config["services"].values())
 
 

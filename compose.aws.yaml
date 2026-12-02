@@ -69,6 +69,25 @@ services:
     restart: unless-stopped
     logging: *log
 
+  minio:
+    image: cgr.dev/chainguard/minio:latest-dev@sha256:9847741f83af2386200f45cf77f87850f4d56a10d178167ae963bde9fee77be2
+    mem_limit: 128m
+    command: ["server", "--console-address", ":9001", "/data"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in the server env file}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in the server env file}
+    volumes:
+      - avatar_data:/data
+    networks:
+      - avatar_storage
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9000/minio/health/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+    logging: *log
+
   api:
     build: .
     mem_limit: 256m
@@ -80,6 +99,12 @@ services:
       SMTP_PORT: "1025"
       PUBLIC_API_URL: ${PUBLIC_API_URL:?Set PUBLIC_API_URL to the HTTPS endpoint}
       JWT_SECRET: ${JWT_SECRET:?Set a persistent JWT_SECRET}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      AVATAR_STORAGE_ENDPOINT: http://minio:9000
+      AVATAR_STORAGE_BUCKET: ${AVATAR_STORAGE_BUCKET:-profile-avatars}
+      AVATAR_STORAGE_ACCESS_KEY: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in the server env file}
+      AVATAR_STORAGE_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in the server env file}
     ports:
       - "127.0.0.1:18081:8000"
     depends_on:
@@ -87,6 +112,11 @@ services:
         condition: service_healthy
       mail:
         condition: service_started
+      minio:
+        condition: service_healthy
+    networks:
+      - default
+      - avatar_storage
     restart: unless-stopped
     logging: *log
 
@@ -124,5 +154,10 @@ services:
 
 volumes:
   postgres_data:
+  avatar_data:
   caddy_data:
   caddy_config:
+
+networks:
+  avatar_storage:
+    internal: true

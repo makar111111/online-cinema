@@ -11,11 +11,16 @@ from app.accounts.routes import router as accounts_router
 from app.accounts.sessions import router as sessions_router
 from app.database import database_is_ready, engine
 from app.docs import router as docs_router
+from app.commerce.payments import admin_router as admin_payments_router
+from app.commerce.payments import router as payments_router
+from app.commerce.routes import admin_router as commerce_admin_router
+from app.commerce.routes import cart_router, order_router
 from app.movies.routes import router as movies_router
 from app.movies.favorites import router as favorites_router
 from app.movies.ratings import router as ratings_router
 from app.movies.management import router as management_router
 from app.movies.catalog import router as catalog_router
+from app.movies.social import router as social_router
 
 
 @asynccontextmanager
@@ -39,6 +44,12 @@ app.include_router(favorites_router)
 app.include_router(ratings_router)
 app.include_router(management_router)
 app.include_router(catalog_router)
+app.include_router(social_router)
+app.include_router(cart_router)
+app.include_router(order_router)
+app.include_router(payments_router)
+app.include_router(commerce_admin_router)
+app.include_router(admin_payments_router)
 
 
 @app.exception_handler(RequestValidationError)
