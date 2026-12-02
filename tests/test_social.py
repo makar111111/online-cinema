@@ -1,21 +1,34 @@
 import asyncio
+import os
 from decimal import Decimal
+from uuid import uuid4
 
 import httpx
+import pytest
 from fastapi import Depends
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.accounts.models import Role, User, UserGroup
 from app.accounts.sessions import current_user
 from app.database import Base, get_session
 from app.main import app
-from app.movies.models import Movie
-from app.movies.models import Favorite
+from app.movies.models import Certification, Favorite, Movie
 
 
-def test_reactions_comments_and_private_inbox(monkeypatch) -> None:
+@pytest.mark.parametrize("backend", ["sqlite", "postgres"])
+def test_reactions_comments_and_private_inbox(monkeypatch, backend: str) -> None:
+    postgres_url = os.getenv("TEST_POSTGRES_URL") if backend == "postgres" else None
+    if backend == "postgres" and postgres_url is None:
+        pytest.skip("Set TEST_POSTGRES_URL for PostgreSQL integration")
+
     async def scenario() -> None:
-        engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+        schema = f"test_social_{uuid4().hex}"
+        admin_engine = create_async_engine(postgres_url) if postgres_url else None
+        engine = (
+            create_async_engine(postgres_url, connect_args={"server_settings": {"search_path": schema}})
+            if postgres_url else create_async_engine("sqlite+aiosqlite:///:memory:")
+        )
         sessions = async_sessionmaker(engine, expire_on_commit=False)
         actor_id = 1
 
@@ -29,11 +42,15 @@ def test_reactions_comments_and_private_inbox(monkeypatch) -> None:
         monkeypatch.setitem(app.dependency_overrides, get_session, test_session)
         monkeypatch.setitem(app.dependency_overrides, current_user, test_user)
         try:
+            if admin_engine is not None:
+                async with admin_engine.begin() as conn:
+                    await conn.execute(text(f'CREATE SCHEMA "{schema}"'))
             async with engine.begin() as conn:
                 await conn.run_sync(Base.metadata.create_all)
             async with sessions.begin() as session:
                 group = UserGroup(name=Role.USER.value)
                 session.add(group)
+                session.add(Certification(id=1, name="Unspecified"))
                 await session.flush()
                 session.add_all([
                     User(email=f"u{i}@example.com", hashed_password="hash", is_active=True, group_id=group.id)
@@ -80,8 +97,21 @@ def test_reactions_comments_and_private_inbox(monkeypatch) -> None:
                     "/api/v1/movies/2/comments", json={"content": "wrong film", "parent_id": 1}
                 )
                 assert wrong_movie.status_code == 422
+                if postgres_url:
+                    duplicate_writes = await asyncio.gather(*[
+                        c.put("/api/v1/movies/2/reaction", json={"reaction": "like"}) for _ in range(2)
+                    ])
+                    assert all(response.status_code == 200 for response in duplicate_writes)
+                    assert (await c.get("/api/v1/movies/2/reactions")).json() == {"likes": 1, "dislikes": 0}
+                    ordered = await c.get("/api/v1/movies", params={"sort": "-popularity"})
+                    assert ordered.status_code == 200
+                    assert [movie["id"] for movie in ordered.json()["items"]] == [2, 1]
         finally:
             app.dependency_overrides.pop(get_session, None)
             app.dependency_overrides.pop(current_user, None)
             await engine.dispose()
+            if admin_engine is not None:
+                async with admin_engine.begin() as conn:
+                    await conn.execute(text(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE'))
+                await admin_engine.dispose()
     asyncio.run(scenario())
