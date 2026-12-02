@@ -12,8 +12,14 @@ if (( free_kib < 3 * 1024 * 1024 )); then
     exit 1
 fi
 available_kib=$(awk '/MemAvailable:/ {print $2}' /proc/meminfo)
-if (( available_kib < 1024 * 1024 )); then
-    echo "At least 1 GiB of available memory is required before starting." >&2
+minimum_memory_mib=1024
+# A running installation already accounts for its own memory in MemAvailable.
+# Allow a smaller, but still substantial, reserve for an update of that stack.
+if [[ $(docker inspect --format '{{.State.Running}}' cinema-portfolio-api-1 2>/dev/null || true) == true ]]; then
+    minimum_memory_mib=768
+fi
+if (( available_kib < minimum_memory_mib * 1024 )); then
+    echo "At least ${minimum_memory_mib} MiB of available memory is required." >&2
     exit 1
 fi
 
