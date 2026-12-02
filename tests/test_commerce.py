@@ -2,13 +2,16 @@ import asyncio
 import hashlib
 import hmac
 import json
+import os
 import time
 from decimal import Decimal
+from uuid import uuid4
 
 import httpx
+import pytest
 import stripe
 from fastapi import Depends
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.accounts.models import Role, User, UserGroup
@@ -16,12 +19,22 @@ from app.accounts.sessions import current_user
 from app.commerce.models import Order, Payment, PurchasedMovie
 from app.database import Base, get_session
 from app.main import app
-from app.movies.models import Genre, Movie
+from app.movies.models import Certification, Genre, Movie
 
 
-def test_cart_order_checkout_and_webhook_are_private_and_idempotent(monkeypatch) -> None:
+@pytest.mark.parametrize("backend", ["sqlite", "postgres"])
+def test_cart_order_checkout_and_webhook_are_private_and_idempotent(monkeypatch, backend: str) -> None:
+    postgres_url = os.getenv("TEST_POSTGRES_URL") if backend == "postgres" else None
+    if backend == "postgres" and postgres_url is None:
+        pytest.skip("Set TEST_POSTGRES_URL for PostgreSQL integration")
+
     async def scenario() -> None:
-        engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+        schema = f"test_commerce_{uuid4().hex}"
+        admin_engine = create_async_engine(postgres_url) if postgres_url else None
+        engine = (
+            create_async_engine(postgres_url, connect_args={"server_settings": {"search_path": schema}})
+            if postgres_url else create_async_engine("sqlite+aiosqlite:///:memory:")
+        )
         sessions = async_sessionmaker(engine, expire_on_commit=False)
         current_id = 1
 
@@ -49,12 +62,15 @@ def test_cart_order_checkout_and_webhook_are_private_and_idempotent(monkeypatch)
 
         monkeypatch.setattr(stripe.checkout.Session, "create", create_checkout)
         try:
+            if admin_engine is not None:
+                async with admin_engine.begin() as connection:
+                    await connection.execute(text(f'CREATE SCHEMA "{schema}"'))
             async with engine.begin() as connection:
                 await connection.run_sync(Base.metadata.create_all)
             async with sessions.begin() as session:
                 user_group = UserGroup(name=Role.USER.value)
                 admin_group = UserGroup(name=Role.ADMIN.value)
-                session.add_all([user_group, admin_group])
+                session.add_all([user_group, admin_group, Certification(id=1, name="Unspecified")])
                 await session.flush()
                 drama = Genre(name="Drama")
                 movie = Movie(
@@ -81,7 +97,12 @@ def test_cart_order_checkout_and_webhook_are_private_and_idempotent(monkeypatch)
                 assert (await client.get("/api/v1/cart")).json() == []
                 current_id = 1
 
-                order_response = await client.post("/api/v1/orders")
+                if postgres_url:
+                    orders = await asyncio.gather(client.post("/api/v1/orders"), client.post("/api/v1/orders"))
+                    assert sorted(response.status_code for response in orders) == [201, 409]
+                    order_response = next(response for response in orders if response.status_code == 201)
+                else:
+                    order_response = await client.post("/api/v1/orders")
                 assert order_response.status_code == 201, order_response.text
                 order = order_response.json()
                 assert order["status"] == "pending"
@@ -110,17 +131,18 @@ def test_cart_order_checkout_and_webhook_are_private_and_idempotent(monkeypatch)
                     b"whsec_local", f"{timestamp}.{payload}".encode(), hashlib.sha256
                 ).hexdigest()
                 signature = f"t={timestamp},v1={digest}"
-                paid = await client.post(
-                    "/api/v1/payments/webhook", content=payload,
-                    headers={"stripe-signature": signature, "content-type": "application/json"},
+                async def deliver_webhook():
+                    return await client.post(
+                        "/api/v1/payments/webhook", content=payload,
+                        headers={"stripe-signature": signature, "content-type": "application/json"},
+                    )
+
+                deliveries = (
+                    await asyncio.gather(deliver_webhook(), deliver_webhook())
+                    if postgres_url else [await deliver_webhook(), await deliver_webhook()]
                 )
-                assert paid.status_code == 200, paid.text
-                duplicate = await client.post(
-                    "/api/v1/payments/webhook", content=payload,
-                    headers={"stripe-signature": signature, "content-type": "application/json"},
-                )
-                assert duplicate.status_code == 200
-                assert duplicate.json()["duplicate"] is True
+                assert all(response.status_code == 200 for response in deliveries), [r.text for r in deliveries]
+                assert sorted(response.json()["duplicate"] for response in deliveries) == [False, True]
 
                 assert (await client.post("/api/v1/cart/1")).status_code == 409
                 assert (await client.get(f"/api/v1/orders/{order['id']}")).json()["status"] == "paid"
@@ -141,6 +163,10 @@ def test_cart_order_checkout_and_webhook_are_private_and_idempotent(monkeypatch)
         finally:
             app.dependency_overrides.clear()
             await engine.dispose()
+            if admin_engine is not None:
+                async with admin_engine.begin() as connection:
+                    await connection.execute(text(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE'))
+                await admin_engine.dispose()
 
     asyncio.run(scenario())
 
