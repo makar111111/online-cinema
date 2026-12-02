@@ -12,7 +12,7 @@ from app.accounts.admin import Administrator
 from app.accounts.models import User
 from app.accounts.sessions import AuthenticatedUser
 from app.commerce.models import CartItem, Order, OrderItem, OrderStatus, Payment, PaymentStatus, PurchasedMovie
-from app.commerce.schemas import AdminCartItem, CartItemResponse, OrderResponse
+from app.commerce.schemas import AdminCartItem, CartItemResponse, CartMovie, OrderResponse
 from app.movies.models import Movie
 from app.movies.routes import Session
 
@@ -116,6 +116,16 @@ async def create_order(user: AuthenticatedUser, session: Session) -> Order:
 async def list_orders(user: AuthenticatedUser, session: Session) -> list[Order]:
     return list(await session.scalars(
         select(Order).where(Order.user_id == user.id).order_by(Order.created_at.desc(), Order.id.desc())
+    ))
+
+
+@order_router.get("/purchased", response_model=list[CartMovie])
+async def list_purchased_movies(user: AuthenticatedUser, session: Session) -> list[Movie]:
+    """List films bought by the authenticated user."""
+    return list(await session.scalars(
+        select(Movie).join(PurchasedMovie, PurchasedMovie.movie_id == Movie.id)
+        .where(PurchasedMovie.user_id == user.id)
+        .order_by(PurchasedMovie.purchased_at.desc(), Movie.id)
     ))
 
 

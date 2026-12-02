@@ -5,6 +5,20 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 env_file=/etc/online-cinema-portfolio.env
 test -r "$env_file" || { echo "Missing server environment file" >&2; exit 1; }
 
+# Give this Compose project its own MinIO credentials on first deployment.
+# Values stay in the root-only server environment file and are never printed.
+if ! grep -q '^MINIO_ROOT_USER=.' "$env_file" || ! grep -q '^MINIO_ROOT_PASSWORD=.' "$env_file"; then
+    minio_user=$(python3 -c 'import secrets; print(secrets.token_urlsafe(18))')
+    minio_password=$(python3 -c 'import secrets; print(secrets.token_urlsafe(36))')
+    if ! grep -q '^MINIO_ROOT_USER=.' "$env_file"; then
+        printf '\nMINIO_ROOT_USER=%s\n' "$minio_user" >> "$env_file"
+    fi
+    if ! grep -q '^MINIO_ROOT_PASSWORD=.' "$env_file"; then
+        printf '\nMINIO_ROOT_PASSWORD=%s\n' "$minio_password" >> "$env_file"
+    fi
+    chmod 600 "$env_file"
+fi
+
 # Do not prune Docker: the server may also host another project.
 free_kib=$(df -Pk "$(docker info --format '{{.DockerRootDir}}')" | awk 'NR == 2 {print $4}')
 if (( free_kib < 3 * 1024 * 1024 )); then

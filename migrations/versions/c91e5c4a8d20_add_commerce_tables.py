@@ -70,10 +70,9 @@ def upgrade() -> None:
         sa.Column("stripe_session_id", sa.String(255), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.UniqueConstraint("order_id"),
         sa.UniqueConstraint("stripe_session_id"),
     )
-    op.create_index("ix_payments_order_id", "payments", ["order_id"])
+    op.create_index("ix_payments_order_id", "payments", ["order_id"], unique=True)
     op.create_index("ix_payments_user_id", "payments", ["user_id"])
     op.create_index("ix_payments_status", "payments", ["status"])
     op.create_index("ix_payments_created_at", "payments", ["created_at"])

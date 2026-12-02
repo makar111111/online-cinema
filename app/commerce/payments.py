@@ -123,7 +123,8 @@ async def stripe_webhook(
         await session.rollback()
         return {"received": True, "duplicate": True}
 
-    if event["type"] != "checkout.session.completed":
+    event_type = event["type"]
+    if event_type not in ("checkout.session.completed", "checkout.session.expired"):
         await session.commit()
         return {"received": True, "duplicate": False}
     checkout: Any = event["data"]["object"]
@@ -140,8 +141,14 @@ async def stripe_webhook(
     payment = await session.scalar(
         select(Payment).where(Payment.stripe_session_id == checkout["id"]).with_for_update()
     )
-    if payment is None or payment.order_id != order.id:
+    if payment is None or payment.order_id != order.id or metadata_user_id != order.user_id:
         raise HTTPException(status_code=400, detail="Unknown Stripe Checkout Session")
+    if event_type == "checkout.session.expired":
+        if order.status == OrderStatus.PENDING and payment.status == PaymentStatus.PENDING:
+            order.status = OrderStatus.CANCELED
+            payment.status = PaymentStatus.FAILED
+        await session.commit()
+        return {"received": True, "duplicate": False}
     expected_cents = int(payment.amount * 100)
     valid = (
         checkout.get("payment_status") == "paid"
@@ -154,7 +161,7 @@ async def stripe_webhook(
         raise HTTPException(status_code=400, detail="Stripe payment details do not match the order")
     if order.status == OrderStatus.CANCELED:
         raise HTTPException(status_code=409, detail="Canceled orders cannot be marked paid")
-    transitioned = payment.status != PaymentStatus.PAID
+    transitioned = order.status == OrderStatus.PENDING and payment.status == PaymentStatus.PENDING
     if transitioned:
         payment.status = PaymentStatus.PAID
         order.status = OrderStatus.PAID

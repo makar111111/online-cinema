@@ -23,6 +23,17 @@ messages in that test mailbox, so use only demo accounts and share access delibe
   `CINEMA_DOMAIN`, `MAIL_DOMAIN`, `MAIL_AUTH_USER`, and `MAIL_AUTH_HASH` (a bcrypt hash). Generate
   passwords privately; never commit the environment file or plaintext credentials.
 
+On the first deployment, `deploy/apply.sh` generates separate random MinIO credentials on the
+server if they are missing and stores them in this root-only environment file. MinIO has no published
+host port. Its data stays in the dedicated `cinema-portfolio_avatar_data` Docker volume; keep that
+volume when updating the application so avatar files remain available. Back up this volume along
+with the database if avatars must survive server loss.
+
+For a Stripe sandbox demo, set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` in the same
+server environment file. In Stripe, set the HTTPS webhook URL to `/api/v1/payments/webhook`
+on the API domain and subscribe to `checkout.session.completed` and `checkout.session.expired`.
+Checkout returns `503` until Stripe is configured. Cart, orders and other API features still work.
+
 For a manual test on the server, run `sudo bash deploy/apply.sh` from the checked-out repository.
 The script validates the Compose configuration, builds and starts the isolated stack, and verifies
 the local readiness endpoint. Verify both HTTPS hostnames and the previous application separately.

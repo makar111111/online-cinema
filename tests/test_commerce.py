@@ -22,6 +22,12 @@ from app.main import app
 from app.movies.models import Certification, Genre, Movie
 
 
+def stripe_event_headers(payload: str) -> dict[str, str]:
+    timestamp = int(time.time())
+    digest = hmac.new(b"whsec_local", f"{timestamp}.{payload}".encode(), hashlib.sha256).hexdigest()
+    return {"stripe-signature": f"t={timestamp},v1={digest}", "content-type": "application/json"}
+
+
 @pytest.mark.parametrize("backend", ["sqlite", "postgres"])
 def test_cart_order_checkout_and_webhook_are_private_and_idempotent(monkeypatch, backend: str) -> None:
     postgres_url = os.getenv("TEST_POSTGRES_URL") if backend == "postgres" else None
@@ -126,15 +132,15 @@ def test_cart_order_checkout_and_webhook_are_private_and_idempotent(monkeypatch,
                         "metadata": {"order_id": str(order["id"]), "user_id": "1"},
                     }},
                 }, separators=(",", ":"))
-                timestamp = int(time.time())
-                digest = hmac.new(
-                    b"whsec_local", f"{timestamp}.{payload}".encode(), hashlib.sha256
-                ).hexdigest()
-                signature = f"t={timestamp},v1={digest}"
+                invalid_signature = await client.post(
+                    "/api/v1/payments/webhook", content=payload, headers={"stripe-signature": "invalid"}
+                )
+                assert invalid_signature.status_code == 400
+
                 async def deliver_webhook():
                     return await client.post(
                         "/api/v1/payments/webhook", content=payload,
-                        headers={"stripe-signature": signature, "content-type": "application/json"},
+                        headers=stripe_event_headers(payload),
                     )
 
                 deliveries = (
@@ -148,6 +154,11 @@ def test_cart_order_checkout_and_webhook_are_private_and_idempotent(monkeypatch,
                 assert (await client.get(f"/api/v1/orders/{order['id']}")).json()["status"] == "paid"
                 history = await client.get("/api/v1/payments")
                 assert len(history.json()) == 1
+                purchased = await client.get("/api/v1/orders/purchased")
+                assert purchased.status_code == 200, purchased.text
+                assert [movie["id"] for movie in purchased.json()] == [1]
+                current_id = 2
+                assert (await client.get("/api/v1/orders/purchased")).json() == []
 
                 current_id = 3
                 blocked = await client.delete("/api/v1/movies/1")
@@ -216,6 +227,29 @@ def test_cancel_unpaid_order_and_missing_stripe_config(monkeypatch) -> None:
                 assert canceled.status_code == 200
                 assert canceled.json()["status"] == "canceled"
                 assert (await client.post(f"/api/v1/orders/{order['id']}/cancel")).status_code == 409
+                retry = (await client.post("/api/v1/orders")).json()
+                monkeypatch.setenv("STRIPE_SECRET_KEY", "sk_test_local")
+                monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", "whsec_local")
+
+                class CheckoutSession:
+                    id = "cs_test_expired"
+                    url = "https://checkout.stripe.test/expired"
+
+                monkeypatch.setattr(stripe.checkout.Session, "create", lambda **kwargs: CheckoutSession())
+                checkout = await client.post(f"/api/v1/payments/checkout/{retry['id']}")
+                assert checkout.status_code == 201, checkout.text
+                expired = json.dumps({
+                    "id": "evt_expired",
+                    "type": "checkout.session.expired",
+                    "data": {"object": {"id": "cs_test_expired", "metadata": {
+                        "order_id": str(retry["id"]), "user_id": "1",
+                    }}},
+                })
+                delivery = await client.post(
+                    "/api/v1/payments/webhook", content=expired, headers=stripe_event_headers(expired)
+                )
+                assert delivery.status_code == 200, delivery.text
+                assert (await client.get(f"/api/v1/orders/{retry['id']}")).json()["status"] == "canceled"
                 assert (await client.delete("/api/v1/cart")).status_code == 204
                 current_id = 2
                 assert (await client.delete("/api/v1/movies/1")).status_code == 204
