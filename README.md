@@ -111,7 +111,7 @@ WHERE email = 'viewer@example.com';
 
 ### Stripe Checkout в тестовом режиме
 
-Интеграция использует hosted Stripe Checkout и валюту **USD**. Без ключей приложение запускается, но `POST /api/v1/payments/checkout/{order_id}` возвращает `503` с названием отсутствующей настройки. Для sandbox задай только тестовые значения:
+Интеграция использует hosted Stripe Checkout, оплату картой и валюту **USD**. Другие способы с отложенным подтверждением не включены. Без ключей приложение запускается, но `POST /api/v1/payments/checkout/{order_id}` возвращает `503` с названием отсутствующей настройки. Для sandbox задай только тестовые значения:
 
 ```powershell
 $env:STRIPE_SECRET_KEY = 'sk_test_...'

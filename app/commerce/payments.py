@@ -52,6 +52,7 @@ async def create_checkout(order_id: int, user: AuthenticatedUser, session: Sessi
     checkout = await asyncio.to_thread(
         stripe.checkout.Session.create,
         mode="payment",
+        payment_method_types=["card"],
         line_items=[{
             "price_data": {
                 "currency": "usd",

@@ -62,6 +62,7 @@ def test_cart_order_checkout_and_webhook_are_private_and_idempotent(monkeypatch,
 
         def create_checkout(**kwargs):
             assert kwargs["mode"] == "payment"
+            assert kwargs["payment_method_types"] == ["card"]
             assert kwargs["line_items"][0]["price_data"]["currency"] == "usd"
             assert kwargs["line_items"][0]["price_data"]["unit_amount"] == 450
             return CheckoutSession()
