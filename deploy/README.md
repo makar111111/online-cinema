@@ -4,7 +4,8 @@ The portfolio is a separate Compose project named `cinema-portfolio`, with its o
 Redis, worker, scheduler, and Mailpit. Existing applications and their volumes are not removed. The
 proxy uses public HTTPS port 443; the existing application may continue to use port 80. Application
 and Mailpit ports bind only to loopback on the server. The deployment does not prune Docker resources.
-It refuses to start if fewer than 3 GiB of disk or 1 GiB of memory are available.
+It requires at least 3 GiB of free disk space and 1 GiB of available memory for the initial
+start. Updates to an already running installation require 768 MiB of available memory.
 
 The application uses a **test mailbox**, not real email delivery. The Mailpit interface is served on a
 separate HTTPS hostname and requires its own credentials. Anyone with those credentials can read
