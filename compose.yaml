@@ -45,6 +45,8 @@ services:
       SMTP_PORT: "1025"
       PUBLIC_API_URL: ${PUBLIC_API_URL:-http://127.0.0.1:${CINEMA_PORT:-8000}}
       JWT_SECRET: ${JWT_SECRET:-}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
     ports:
       - "127.0.0.1:${CINEMA_PORT:-8000}:8000"
     depends_on:

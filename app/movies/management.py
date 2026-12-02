@@ -1,7 +1,7 @@
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
 from app.accounts.models import Role, User, UserGroup
@@ -95,6 +95,35 @@ async def delete_movie(movie_id: int, _user: Moderator, session: Session) -> Res
     movie = await session.get(Movie, movie_id)
     if movie is None:
         raise HTTPException(status_code=404, detail="Film not found")
+    # Imports stay local so the movie catalog can still be used independently
+    # while Alembic imports every model for metadata discovery.
+    from app.commerce.models import CartItem, Order, OrderItem, OrderStatus, PurchasedMovie
+
+    if await session.scalar(select(PurchasedMovie.user_id).where(PurchasedMovie.movie_id == movie_id)) is not None:
+        raise HTTPException(status_code=409, detail="Purchased films cannot be deleted")
+    if await session.scalar(select(CartItem.user_id).where(CartItem.movie_id == movie_id)) is not None:
+        raise HTTPException(status_code=409, detail="Film is still present in one or more carts")
+    pending_order = await session.scalar(
+        select(OrderItem.id).join(Order).where(
+            OrderItem.movie_id == movie_id, Order.status == OrderStatus.PENDING
+        )
+    )
+    if pending_order is not None:
+        raise HTTPException(status_code=409, detail="Film belongs to a pending order")
+    # Keep canceled order history through its title/year/genre snapshots. The
+    # explicit update also makes SQLite tests match PostgreSQL's ON DELETE SET NULL.
+    await session.execute(
+        update(OrderItem)
+        .where(OrderItem.movie_id == movie_id)
+        .values(movie_id=None)
+    )
     await session.delete(movie)
-    await session.commit()
+    try:
+        await session.commit()
+    except IntegrityError as exc:
+        await session.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Film was added to a cart, pending order, or purchase while deletion was in progress",
+        ) from exc
     return Response(status_code=status.HTTP_204_NO_CONTENT)

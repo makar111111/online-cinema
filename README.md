@@ -95,6 +95,27 @@ WHERE email = 'viewer@example.com';
 - `POST /api/v1/movies/{movie_id}/comments` принимает `content` и необязательный `parent_id`; ответы принадлежат тому же фильму. `GET` с `limit` и `offset` показывает комментарии и ответы. `POST /api/v1/comments/{comment_id}/likes` ставит лайк комментария один раз.
 - `GET /api/v1/inbox` показывает только личные уведомления; `unread_only=true` оставляет непрочитанные. Ответ на комментарий и лайк комментария уведомляют его автора, но действие над собственным комментарием — нет. `POST /api/v1/inbox/{notification_id}/read` помечает уведомление прочитанным. Все эти маршруты требуют Bearer токен.
 
+## Корзина, заказы и оплата
+
+- `POST /api/v1/cart/{movie_id}` добавляет фильм в личную корзину. Повторное добавление и добавление уже купленного фильма возвращают `409`. `GET /api/v1/cart` показывает название, цену, год и жанры. `DELETE /api/v1/cart/{movie_id}` удаляет одну позицию, а `DELETE /api/v1/cart` очищает корзину.
+- `POST /api/v1/orders` создаёт заказ из корзины и сохраняет цену, название, год и жанры каждой позиции как снимок истории. Заказ проходит состояния `pending`, `paid` или `canceled`. Свои заказы можно получить через `GET /api/v1/orders` и `GET /api/v1/orders/{order_id}`; неоплаченный заказ отменяется через `POST /api/v1/orders/{order_id}/cancel`.
+- Администратор просматривает корзины через `GET /api/v1/admin/carts`, заказы через `GET /api/v1/admin/orders`, платежи через `GET /api/v1/admin/payments`. Доступны фильтры `user_id`, `status`, `created_from` и `created_to` (ISO 8601).
+- Купленный фильм нельзя удалить. Фильм в корзине или неоплаченном заказе также возвращает понятный `409`; отменённый заказ сохраняет снимок истории и сам по себе удалению не мешает.
+
+### Stripe Checkout в тестовом режиме
+
+Интеграция использует hosted Stripe Checkout и валюту **USD**. Без ключей приложение запускается, но `POST /api/v1/payments/checkout/{order_id}` возвращает `503` с названием отсутствующей настройки. Для sandbox задай только тестовые значения:
+
+```powershell
+$env:STRIPE_SECRET_KEY = 'sk_test_...'
+$env:STRIPE_WEBHOOK_SECRET = 'whsec_...'
+docker compose up --build --wait
+```
+
+Webhook принимает сырой body на `POST /api/v1/payments/webhook`, проверяет официальную Stripe-подпись, сумму, USD, Checkout Session и принадлежность заказа. События дедуплицируются по Stripe event ID; после подтверждения одной транзакцией обновляются платёж и заказ, создаются права на фильмы и очищаются соответствующие позиции корзины. История пользователя доступна в `GET /api/v1/payments`, запрос возврата оплаченного платежа — `POST /api/v1/payments/{payment_id}/refund-request` (это заявка, не автоматический возврат денег).
+
+Для локального webhook удобно использовать Stripe CLI в test mode. Следуй официальным руководствам [Checkout fulfillment](https://docs.stripe.com/checkout/fulfillment) и [Stripe testing](https://docs.stripe.com/testing). Никогда не коммить реальные или тестовые секреты в репозиторий.
+
 ## Восстановление пароля
 
 - `POST /api/v1/accounts/password/reset/request` принимает `email` и возвращает `202`. Если аккаунт активен, ссылка на восстановление приходит в тестовый почтовый ящик и действует один час.
