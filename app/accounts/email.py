@@ -2,10 +2,23 @@ import asyncio
 import logging
 import os
 import smtplib
+from decimal import Decimal
 from email.message import EmailMessage
 from urllib.parse import urlencode
 
 logger = logging.getLogger(__name__)
+
+
+async def send_payment_success_email(recipient: str, order_id: int, total: Decimal) -> None:
+    message = EmailMessage()
+    message["From"] = os.getenv("SMTP_FROM", "online-cinema@example.com")
+    message["To"] = recipient
+    message["Subject"] = "Your Online Cinema purchase is ready"
+    message.set_content(f"Payment for order #{order_id} succeeded. Total: USD {total:.2f}.\n")
+    try:
+        await asyncio.to_thread(send_message, message)
+    except (OSError, smtplib.SMTPException):
+        logger.warning("Could not deliver a payment success email")
 
 
 async def send_activation_email(recipient: str, token: str) -> None:
