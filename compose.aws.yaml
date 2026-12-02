@@ -1,0 +1,128 @@
+name: cinema-portfolio
+
+x-db-env: &db-env
+  POSTGRES_DB: online_cinema
+  POSTGRES_USER: cinema
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the server env file}
+
+x-log: &log
+  driver: local
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  proxy:
+    image: caddy:2.10.2-alpine
+    mem_limit: 96m
+    environment:
+      CINEMA_DOMAIN: ${CINEMA_DOMAIN:?Set CINEMA_DOMAIN}
+      MAIL_DOMAIN: ${MAIL_DOMAIN:?Set MAIL_DOMAIN}
+      MAIL_AUTH_USER: ${MAIL_AUTH_USER:?Set MAIL_AUTH_USER}
+      MAIL_AUTH_HASH: ${MAIL_AUTH_HASH:?Set MAIL_AUTH_HASH}
+    ports:
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_started
+      mail:
+        condition: service_started
+    restart: unless-stopped
+    logging: *log
+
+  db:
+    image: postgres:16-alpine
+    mem_limit: 256m
+    environment: *db-env
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cinema -d online_cinema"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+    logging: *log
+
+  redis:
+    image: redis:7-alpine
+    mem_limit: 64m
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+    logging: *log
+
+  mail:
+    image: axllent/mailpit:v1.34.1
+    mem_limit: 64m
+    environment:
+      MP_MAX_MESSAGES: "100"
+    ports:
+      - "127.0.0.1:18025:8025"
+    restart: unless-stopped
+    logging: *log
+
+  api:
+    build: .
+    mem_limit: 256m
+    environment:
+      <<: *db-env
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      SMTP_HOST: mail
+      SMTP_PORT: "1025"
+      PUBLIC_API_URL: ${PUBLIC_API_URL:?Set PUBLIC_API_URL to the HTTPS endpoint}
+      JWT_SECRET: ${JWT_SECRET:?Set a persistent JWT_SECRET}
+    ports:
+      - "127.0.0.1:18081:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      mail:
+        condition: service_started
+    restart: unless-stopped
+    logging: *log
+
+  worker:
+    build: .
+    mem_limit: 128m
+    command: ["celery", "-A", "app.celery_app:celery_app", "worker", "--loglevel=info", "--concurrency=1"]
+    environment:
+      <<: *db-env
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      CELERY_BROKER_URL: redis://redis:6379/0
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    logging: *log
+
+  scheduler:
+    build: .
+    mem_limit: 128m
+    command: ["celery", "-A", "app.celery_app:celery_app", "beat", "--loglevel=info", "--schedule=/tmp/celerybeat-schedule"]
+    environment:
+      <<: *db-env
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      CELERY_BROKER_URL: redis://redis:6379/0
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    logging: *log
+
+volumes:
+  postgres_data:
+  caddy_data:
+  caddy_config:
