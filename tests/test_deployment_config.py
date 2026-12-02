@@ -40,7 +40,9 @@ def test_aws_role_is_limited_to_main_branch_and_one_instance() -> None:
     template = json.loads((root / "deploy" / "aws-bootstrap.json").read_text(encoding="utf-8"))
     role = template["Resources"]["PortfolioDeployRole"]["Properties"]
     trust = role["AssumeRolePolicyDocument"]["Statement"][0]["Condition"]["StringEquals"]
-    assert trust["token.actions.githubusercontent.com:sub"] == "repo:makar111111/online-cinema:ref:refs/heads/main"
+    assert trust["token.actions.githubusercontent.com:sub"] == (
+        "repo:makar111111@180652698/online-cinema@1479381519:ref:refs/heads/main"
+    )
     assert trust["token.actions.githubusercontent.com:aud"] == "sts.amazonaws.com"
     statements = role["Policies"][0]["PolicyDocument"]["Statement"]
     send = next(statement for statement in statements if statement["Action"] == "ssm:SendCommand")
