@@ -3,6 +3,7 @@ name: Tests
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 jobs:
   test:
@@ -59,7 +60,9 @@ jobs:
           path: coverage.xml
 
   deploy:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.AWS_DEPLOY_ENABLED == 'true'
+    if: >-
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      github.ref == 'refs/heads/main' && vars.AWS_DEPLOY_ENABLED == 'true'
     needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 20

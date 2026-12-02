@@ -58,3 +58,6 @@ authenticates using OIDC and invokes the scoped Systems Manager document. That d
 tested revision against the current tip of `main` before deployment. The workflow then checks the
 public readiness endpoint and confirms that both documentation and the mailbox reject anonymous
 access. A failed or skipped deploy is not evidence of a successful release.
+
+If GitHub misses a push event, run `gh workflow run tests.yml --ref main`. The manual run
+uses the same tests, deployment checks and AWS permissions as a push to `main`.
