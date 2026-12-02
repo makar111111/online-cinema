@@ -27,6 +27,22 @@ services:
       - "127.0.0.1:${MAIL_SMTP_PORT:-1025}:1025"
       - "127.0.0.1:${MAIL_UI_PORT:-8025}:8025"
 
+  minio:
+    image: cgr.dev/chainguard/minio:latest-dev@sha256:9847741f83af2386200f45cf77f87850f4d56a10d178167ae963bde9fee77be2
+    command: ["server", "--console-address", ":9001", "/data"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-cinema-local}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-cinema-local-storage-password}
+    volumes:
+      - avatar_data:/data
+    networks:
+      - avatar_storage
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9000/minio/health/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
   redis:
     image: redis:7-alpine
     healthcheck:
@@ -45,6 +61,10 @@ services:
       SMTP_PORT: "1025"
       PUBLIC_API_URL: ${PUBLIC_API_URL:-http://127.0.0.1:${CINEMA_PORT:-8000}}
       JWT_SECRET: ${JWT_SECRET:-}
+      AVATAR_STORAGE_ENDPOINT: http://minio:9000
+      AVATAR_STORAGE_BUCKET: ${AVATAR_STORAGE_BUCKET:-profile-avatars}
+      AVATAR_STORAGE_ACCESS_KEY: ${MINIO_ROOT_USER:-cinema-local}
+      AVATAR_STORAGE_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-cinema-local-storage-password}
     ports:
       - "127.0.0.1:${CINEMA_PORT:-8000}:8000"
     depends_on:
@@ -52,6 +72,11 @@ services:
         condition: service_healthy
       mail:
         condition: service_started
+      minio:
+        condition: service_healthy
+    networks:
+      - default
+      - avatar_storage
     healthcheck:
       test:
         - CMD
@@ -91,3 +116,8 @@ services:
 
 volumes:
   postgres_data:
+  avatar_data:
+
+networks:
+  avatar_storage:
+    internal: true
