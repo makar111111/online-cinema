@@ -63,6 +63,12 @@ def test_only_moderators_and_admins_manage_movies(monkeypatch) -> None:
                 )
                 assert changed.status_code == 200
                 assert changed.json()["description"] == "Updated"
+                other = await client.post("/api/v1/movies", json={**payload, "name": "Another Film"})
+                assert other.status_code == 201, other.text
+                other_id = other.json()["id"]
+                duplicate_update = await client.put(f"/api/v1/movies/{other_id}", json=payload)
+                assert duplicate_update.status_code == 409, duplicate_update.text
+                assert (await client.get(f"/api/v1/movies/{other_id}")).json()["name"] == "Another Film"
                 current_id = 3
                 assert (await client.delete(f"/api/v1/movies/{movie_id}")).status_code == 204
                 assert (await client.get(f"/api/v1/movies/{movie_id}")).status_code == 404
