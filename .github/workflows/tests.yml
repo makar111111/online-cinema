@@ -45,3 +45,66 @@ jobs:
         with:
           name: coverage
           path: coverage.xml
+
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.AWS_DEPLOY_ENABLED == 'true'
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: cinema-portfolio-deploy
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Authenticate to AWS with OIDC
+        uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
+        with:
+          role-to-assume: ${{ vars.EC2_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Deploy the tested revision
+        env:
+          INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+          AWS_PAGER: ""
+        run: |
+          set -euo pipefail
+          : "${INSTANCE_ID:?Set EC2_INSTANCE_ID}"
+          command_id=$(aws ssm send-command --instance-ids "$INSTANCE_ID" \
+            --document-name OnlineCinemaPortfolioDeploy \
+            --parameters "Revision=$GITHUB_SHA" --query Command.CommandId --output text)
+          error_log=$(mktemp)
+          trap 'rm -f "$error_log"' EXIT
+          deadline=$((SECONDS + 960))
+          while (( SECONDS < deadline )); do
+            if result=$(aws ssm get-command-invocation --instance-id "$INSTANCE_ID" \
+                --command-id "$command_id" --output json 2>"$error_log"); then
+              status=$(jq -r .Status <<< "$result")
+              case "$status" in
+                Pending|InProgress|Delayed|Cancelling) ;;
+                *) jq -r '.StatusDetails, .StandardOutputContent, .StandardErrorContent' <<< "$result"
+                   [[ "$status" == Success ]]; exit ;;
+              esac
+            elif ! grep -q InvocationDoesNotExist "$error_log"; then
+              cat "$error_log" >&2
+              exit 1
+            fi
+            sleep 8
+          done
+          echo "Timed out waiting for deployment." >&2
+          exit 1
+      - name: Check public HTTPS and restricted documentation
+        env:
+          PUBLIC_URL: ${{ vars.CINEMA_PUBLIC_URL }}
+          MAIL_URL: ${{ vars.CINEMA_MAIL_URL }}
+        run: |
+          set -euo pipefail
+          : "${PUBLIC_URL:?Set CINEMA_PUBLIC_URL}"
+          : "${MAIL_URL:?Set CINEMA_MAIL_URL}"
+          [[ "$PUBLIC_URL" == https://* && "$MAIL_URL" == https://* ]]
+          curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 3 \
+            --max-time 10 "${PUBLIC_URL%/}/ready" | jq -e '.status == "ready"'
+          [[ $(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+            "${PUBLIC_URL%/}/docs") == 401 ]]
+          [[ $(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+            "$MAIL_URL") == 401 ]]

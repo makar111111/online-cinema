@@ -1,0 +1,24 @@
+{
+    auto_https disable_redirects
+}
+
+{$CINEMA_DOMAIN} {
+    tls {
+        issuer acme {
+            disable_http_challenge
+        }
+    }
+    reverse_proxy api:8000
+}
+
+{$MAIL_DOMAIN} {
+    tls {
+        issuer acme {
+            disable_http_challenge
+        }
+    }
+    basic_auth {
+        {env.MAIL_AUTH_USER} {env.MAIL_AUTH_HASH}
+    }
+    reverse_proxy mail:8025
+}

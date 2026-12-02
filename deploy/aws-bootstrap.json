@@ -1,0 +1,89 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Scoped GitHub Actions deployment role and Systems Manager document for Online Cinema Portfolio.",
+  "Parameters": {
+    "InstanceId": {
+      "Type": "AWS::EC2::Instance::Id",
+      "Description": "Existing managed EC2 instance for the isolated portfolio application."
+    }
+  },
+  "Resources": {
+    "PortfolioDeployDocument": {
+      "Type": "AWS::SSM::Document",
+      "Properties": {
+        "Name": "OnlineCinemaPortfolioDeploy",
+        "DocumentType": "Command",
+        "DocumentFormat": "JSON",
+        "Content": {
+          "schemaVersion": "2.2",
+          "description": "Deploy the tested portfolio revision without changing other projects.",
+          "parameters": {
+            "Revision": {
+              "type": "String",
+              "allowedPattern": "^[0-9a-f]{40}$",
+              "description": "Exact commit tested by GitHub Actions."
+            }
+          },
+          "mainSteps": [
+            {
+              "action": "aws:runShellScript",
+              "name": "deployPortfolio",
+              "inputs": {
+                "timeoutSeconds": "1200",
+                "runCommand": [
+                  "#!/usr/bin/env bash\nset -euo pipefail\nexec 9>/var/lock/online-cinema-portfolio.lock\nflock 9\nrepo=/opt/online-cinema-portfolio\ntest -d \"$repo/.git\" || { echo 'Portfolio checkout is not configured.' >&2; exit 1; }\ngit -c safe.directory=\"$repo\" -C \"$repo\" fetch origin refs/heads/main\nlatest=$(git -c safe.directory=\"$repo\" -C \"$repo\" rev-parse FETCH_HEAD)\ntest \"$latest\" = '{{ Revision }}' || { echo 'Tested revision is no longer main.' >&2; exit 1; }\ngit -c safe.directory=\"$repo\" -C \"$repo\" diff --quiet HEAD --\ngit -c safe.directory=\"$repo\" -C \"$repo\" diff --cached --quiet\ngit -c safe.directory=\"$repo\" -C \"$repo\" checkout --detach '{{ Revision }}'\ncd \"$repo\"\nbash deploy/apply.sh"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "PortfolioDeployRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "Description": "Deploy only the Online Cinema portfolio main branch to its designated EC2 instance.",
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Federated": {"Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com"}
+              },
+              "Action": "sts:AssumeRoleWithWebIdentity",
+              "Condition": {
+                "StringEquals": {
+                  "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+                  "token.actions.githubusercontent.com:sub": "repo:makar111111/online-cinema:ref:refs/heads/main"
+                }
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "DeployPortfolioOnly",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": "ssm:SendCommand",
+                  "Resource": [
+                    {"Fn::Sub": "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:document/OnlineCinemaPortfolioDeploy"},
+                    {"Fn::Sub": "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${InstanceId}"}
+                  ]
+                },
+                {"Effect": "Allow", "Action": "ssm:GetCommandInvocation", "Resource": "*"}
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "Outputs": {
+    "DeployRoleArn": {"Value": {"Fn::GetAtt": ["PortfolioDeployRole", "Arn"]}}
+  }
+}
